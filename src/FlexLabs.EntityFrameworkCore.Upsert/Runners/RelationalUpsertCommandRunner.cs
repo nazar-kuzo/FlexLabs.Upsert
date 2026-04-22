@@ -432,10 +432,11 @@ namespace FlexLabs.EntityFrameworkCore.Upsert.Runners
             {
                 using var dbCommand = dbContext.Database.GetDbConnection().CreateCommand();
                 var dbArguments = arguments.Select(a => PrepareDbCommandArgument(dbCommand, relationalTypeMappingSource, a));
-                var result = await dbContext.Database
-                    .SqlQueryRaw<string>(sqlCommand, dbArguments)
-                    .FirstOrDefaultAsync(cancellationToken)
-                    .ConfigureAwait(false);
+                var result = (await dbContext.Database
+                    .SqlQueryRaw<string>(sqlCommand, [.. dbArguments])
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false))
+                    .First();
 
                 results.Add(result switch
                 {
