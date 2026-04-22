@@ -27,4 +27,11 @@ public abstract class UpsertCommandRunnerBase : IUpsertCommandRunner
     public abstract Task<ICollection<TEntity>> RunAndReturnAsync<TEntity>(DbContext dbContext, IEntityType entityType, ICollection<TEntity> entities,
         UpsertCommandArgs<TEntity> commandArgs, CancellationToken cancellationToken)
         where TEntity : class;
+
+    /// <inheritdoc/>
+    public virtual Task<ICollection<DbAction>> RunAndReturnActionAsync<TEntity>(DbContext dbContext, IEntityType entityType, ICollection<TEntity> entities,
+        UpsertCommandArgs<TEntity> commandArgs, CancellationToken cancellationToken) where TEntity : class
+    {
+        throw new NotImplementedException();
+    }
 }

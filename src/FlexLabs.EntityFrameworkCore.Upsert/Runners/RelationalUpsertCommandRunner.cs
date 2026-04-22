@@ -28,9 +28,10 @@ public abstract class RelationalUpsertCommandRunner : UpsertCommandRunnerBase
     /// <param name="updateCondition">The expression that tests whether existing entities should be updated</param>
     /// <param name="returnResult">If true, the generated command should return upserted entities</param>
     /// <returns>A fully formed database query</returns>
+    /// <param name="returnAction">If true, the generated command should return $action</param>
     public abstract string GenerateCommand(string tableName, ICollection<ICollection<(string ColumnName, ConstantValue Value, string? DefaultSql, bool AllowInserts)>> entities,
         ICollection<(string ColumnName, bool IsNullable)> joinColumns, ICollection<(string ColumnName, IKnownValue Value)>? updateExpressions,
-        KnownExpression? updateCondition, bool returnResult = false);
+        KnownExpression? updateCondition, bool returnResult = false, bool returnAction = false);
     /// <summary>
     /// Escape the name of the table/column/schema in a given database language
     /// </summary>
@@ -100,7 +101,7 @@ public abstract class RelationalUpsertCommandRunner : UpsertCommandRunnerBase
     protected virtual bool ShouldMapColumn(IProperty property) => true;
 
     private IEnumerable<(string SqlCommand, IEnumerable<ConstantValue> Arguments)> PrepareCommand<TEntity>(IEntityType entityType, ICollection<TEntity> entities,
-        UpsertCommandArgs<TEntity> commandArgs, bool returnResult = false)
+        UpsertCommandArgs<TEntity> commandArgs, bool returnResult = false, bool returnAction = false)
     {
         var table = TableCache.GetOrAdd(
             (GetType(), entityType, commandArgs.AllowIdentityMatch),
@@ -149,7 +150,7 @@ public abstract class RelationalUpsertCommandRunner : UpsertCommandRunnerBase
             var columnUpdateExpressions = updateExpressions?.Length > 0
                 ? updateExpressions.Select(x => (x.Property.ColumnName, x.Value)).ToArray()
                 : null;
-            var sqlCommand = GenerateCommand(table.TableName, newEntities.Skip(entitiesProcessed - entitiesHere).Take(entitiesHere).ToArray(), joinColumnNames, columnUpdateExpressions, updateConditionExpression, returnResult);
+            var sqlCommand = GenerateCommand(table.TableName, newEntities.Skip(entitiesProcessed - entitiesHere).Take(entitiesHere).ToArray(), joinColumnNames, columnUpdateExpressions, updateConditionExpression, returnResult, returnAction);
             yield return (sqlCommand, arguments);
         }
     }
@@ -387,6 +388,34 @@ public abstract class RelationalUpsertCommandRunner : UpsertCommandRunnerBase
             result.AddRange(returnedEntities);
         }
         return result;
+    }
+
+    /// <inheritdoc/>
+    public override async Task<ICollection<DbAction>> RunAndReturnActionAsync<TEntity>(DbContext dbContext, IEntityType entityType, ICollection<TEntity> entities,
+        UpsertCommandArgs<TEntity> commandArgs, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(dbContext);
+        ArgumentNullException.ThrowIfNull(entityType);
+        ArgumentNullException.ThrowIfNull(commandArgs);
+
+        var relationalTypeMappingSource = dbContext.GetService<IRelationalTypeMappingSource>();
+        var commands = PrepareCommand(entityType, entities, commandArgs, returnResult: false, returnAction: true);
+
+        List<DbAction> results = [];
+        foreach (var (sqlCommand, arguments) in commands)
+        {
+            using var dbCommand = dbContext.Database.GetDbConnection().CreateCommand();
+            var dbArguments = arguments.Select(a => PrepareDbCommandArgument(dbCommand, relationalTypeMappingSource, a));
+            var result = await dbContext.Database.SqlQueryRaw<string>(sqlCommand, dbArguments).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
+            results.Add(result switch
+            {
+                "INSERT" => DbAction.Insert,
+                "UPDATE" => DbAction.Update,
+                _ => DbAction.None,
+            });
+        }
+        return results;
     }
 
     private DbParameter PrepareDbCommandArgument(DbCommand dbCommand, IRelationalTypeMappingSource relationalTypeMappingSource, ConstantValue constantValue)

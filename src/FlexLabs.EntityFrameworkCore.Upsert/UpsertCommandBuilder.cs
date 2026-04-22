@@ -239,6 +239,26 @@ public class UpsertCommandBuilder<TEntity> where TEntity : class
         return commandRunner.RunAndReturnAsync(_dbContext, _entityType, _entities, CreateCommandArgs(), token);
     }
 
+    /// <summary>
+    /// Execute the upsert command against the database and return new or updated entities
+    /// </summary>
+    /// <remarks>
+    /// Relational database providers will ignore any global query filters and auto-includes when retrieving the entities from the database.
+    /// </remarks>
+    /// <param name="token">The cancellation token for this transaction</param>
+    public async Task<DbAction> RunAndReturnActionAsync(CancellationToken token = default)
+    {
+        if (_entities.Count == 0)
+            return DbAction.None;
+
+        var commandRunner = GetCommandRunner();
+
+        return (await commandRunner
+            .RunAndReturnActionAsync(_dbContext, _entityType, _entities, CreateCommandArgs(), token)
+            .ConfigureAwait(false))
+            .FirstOrDefault();
+    }
+
     private IUpsertCommandRunner GetCommandRunner()
     {
         var dbProvider = _dbContext.GetService<IDatabaseProvider>();

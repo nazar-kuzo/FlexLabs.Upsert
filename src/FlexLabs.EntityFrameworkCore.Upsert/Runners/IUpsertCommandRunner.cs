@@ -66,4 +66,19 @@ public interface IUpsertCommandRunner
     /// <param name="cancellationToken">The CancellationToken to observe while waiting for the task to complete.</param>
     Task<ICollection<TEntity>> RunAndReturnAsync<TEntity>(DbContext dbContext, IEntityType entityType, ICollection<TEntity> entities, UpsertCommandArgs<TEntity> commandArgs, CancellationToken cancellationToken)
         where TEntity : class;
+
+    /// <summary>
+    /// Run the upsert command for the entities passed and return new or updated entities
+    /// </summary>
+    /// <remarks>
+    /// Relational database providers will ignore any global query filters and auto-includes when retrieving the entities from the database.
+    /// </remarks>
+    /// <typeparam name="TEntity">Entity type of the entities</typeparam>
+    /// <param name="dbContext">Data context to be used</param>
+    /// <param name="entityType">Metadata for the entity</param>
+    /// <param name="entities">Array of entities to be upserted</param>
+    /// <param name="commandArgs">Arguments for the upsert command</param>
+    /// <param name="cancellationToken">The CancellationToken to observe while waiting for the task to complete.</param>
+    Task<ICollection<DbAction>> RunAndReturnActionAsync<TEntity>(DbContext dbContext, IEntityType entityType, ICollection<TEntity> entities, UpsertCommandArgs<TEntity> commandArgs, CancellationToken cancellationToken)
+        where TEntity : class;
 }
