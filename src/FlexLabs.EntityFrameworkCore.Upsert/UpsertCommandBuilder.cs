@@ -214,6 +214,23 @@ namespace FlexLabs.EntityFrameworkCore.Upsert
         }
 
         /// <summary>
+        /// Execute the upsert command against the database asynchronously
+        /// </summary>
+        /// <param name="token">The cancellation token for this transaction</param>
+        /// <returns>The asynchronous task for this transaction</returns>
+        public async Task<DbAction> RunAndReturnActionAsync(CancellationToken token = default)
+        {
+            if (_entities.Count == 0)
+                return DbAction.None;
+
+            var commandRunner = GetCommandRunner();
+            return (await commandRunner
+                .RunAndReturnActionAsync(_dbContext, _entityType, _entities, _matchExpression, _updateExpression, _updateCondition, _queryOptions, token)
+                .ConfigureAwait(false))
+                .FirstOrDefault();
+        }
+
+        /// <summary>
         /// Execute the upsert command against the database and return new or updated entities
         /// </summary>
         public Task<ICollection<TEntity>> RunAndReturnAsync()

@@ -29,7 +29,7 @@ namespace FlexLabs.EntityFrameworkCore.Upsert.Runners
             ICollection<(string ColumnName, bool IsNullable)> joinColumns,
             ICollection<(string ColumnName, IKnownValue Value)>? updateExpressions,
             KnownExpression? updateCondition,
-            bool returnResult = false)
+            bool returnResult = false, bool returnAction = false)
         {
             var result = new StringBuilder();
             result.Append(CultureInfo.InvariantCulture, $"MERGE INTO {tableName} WITH (HOLDLOCK) AS [T] USING ( VALUES (");
@@ -52,6 +52,10 @@ namespace FlexLabs.EntityFrameworkCore.Upsert.Runners
                     result.Append(CultureInfo.InvariantCulture, $" AND {ExpandExpression(updateCondition)}");
                 result.Append(" THEN UPDATE SET ");
                 result.Append(string.Join(", ", updateExpressions.Select((e, i) => $"{EscapeName(e.ColumnName)} = {ExpandValue(e.Value)}")));
+            }
+            if (returnAction)
+            {
+                result.Append(" OUTPUT $action");
             }
             if (returnResult)
             {

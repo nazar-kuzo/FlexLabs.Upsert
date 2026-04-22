@@ -95,5 +95,13 @@ namespace FlexLabs.EntityFrameworkCore.Upsert.Runners
 
             return joinColumns;
         }
+
+        public virtual Task<ICollection<DbAction>> RunAndReturnActionAsync<TEntity>(DbContext dbContext, IEntityType entityType,
+            ICollection<TEntity> entities, Expression<Func<TEntity, object>>? matchExpression,
+            Expression<Func<TEntity, TEntity, TEntity>>? updateExpression, Expression<Func<TEntity, TEntity, bool>>? updateCondition,
+            RunnerQueryOptions queryOptions, CancellationToken cancellationToken) where TEntity : class
+        {
+            throw new NotImplementedException();
+        }
     }
 }

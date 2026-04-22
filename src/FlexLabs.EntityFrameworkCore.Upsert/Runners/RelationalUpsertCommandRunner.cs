@@ -29,9 +29,10 @@ namespace FlexLabs.EntityFrameworkCore.Upsert.Runners
         /// <param name="updateCondition">The expression that tests whether existing entities should be updated</param>
         /// <param name="returnResult">If true, the generated command should return upserted entities</param>
         /// <returns>A fully formed database query</returns>
+        /// <param name="returnAction"></param>
         public abstract string GenerateCommand(string tableName, ICollection<ICollection<(string ColumnName, ConstantValue Value, string DefaultSql, bool AllowInserts)>> entities,
             ICollection<(string ColumnName, bool IsNullable)> joinColumns, ICollection<(string ColumnName, IKnownValue Value)>? updateExpressions,
-            KnownExpression? updateCondition, bool returnResult = false);
+            KnownExpression? updateCondition, bool returnResult = false, bool returnAction = false);
         /// <summary>
         /// Escape the name of the table/column/schema in a given database language
         /// </summary>
@@ -97,7 +98,7 @@ namespace FlexLabs.EntityFrameworkCore.Upsert.Runners
 
         private IEnumerable<(string SqlCommand, IEnumerable<ConstantValue> Arguments)> PrepareCommand<TEntity>(IEntityType entityType, ICollection<TEntity> entities,
             Expression<Func<TEntity, object>>? match, Expression<Func<TEntity, TEntity, TEntity>>? updater, Expression<Func<TEntity, TEntity, bool>>? updateCondition,
-            RunnerQueryOptions queryOptions, bool returnResult = false)
+            RunnerQueryOptions queryOptions, bool returnResult = false, bool returnAction = false)
         {
             var joinColumns = ProcessMatchExpression(entityType, match, queryOptions);
             var joinColumnNames = joinColumns.Select(c => (ColumnName: c.GetColumnName(), c.IsColumnNullable())).ToArray();
@@ -200,7 +201,7 @@ namespace FlexLabs.EntityFrameworkCore.Upsert.Runners
                 var columnUpdateExpressions = updateExpressions?.Count > 0
                     ? updateExpressions.Select(x => (x.Property.GetColumnName(), x.Value)).ToArray()
                     : null;
-                var sqlCommand = GenerateCommand(GetTableName(entityType), newEntities.Skip(entitiesProcessed - entitiesHere).Take(entitiesHere).ToArray(), joinColumnNames, columnUpdateExpressions, updateConditionExpression, returnResult);
+                var sqlCommand = GenerateCommand(GetTableName(entityType), newEntities.Skip(entitiesProcessed - entitiesHere).Take(entitiesHere).ToArray(), joinColumnNames, columnUpdateExpressions, updateConditionExpression, returnResult, returnAction);
                 yield return (sqlCommand, arguments);
             }
         }
@@ -413,6 +414,37 @@ namespace FlexLabs.EntityFrameworkCore.Upsert.Runners
                 result += await dbContext.Database.ExecuteSqlRawAsync(sqlCommand, dbArguments, cancellationToken).ConfigureAwait(false);
             }
             return result;
+        }
+
+        /// <inheritdoc/>
+        public override async Task<ICollection<DbAction>> RunAndReturnActionAsync<TEntity>(DbContext dbContext, IEntityType entityType, ICollection<TEntity> entities, Expression<Func<TEntity, object>>? matchExpression,
+            Expression<Func<TEntity, TEntity, TEntity>>? updateExpression, Expression<Func<TEntity, TEntity, bool>>? updateCondition, RunnerQueryOptions queryOptions,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(dbContext);
+            ArgumentNullException.ThrowIfNull(entityType);
+
+            var relationalTypeMappingSource = dbContext.GetService<IRelationalTypeMappingSource>();
+            var commands = PrepareCommand(entityType, entities, matchExpression, updateExpression, updateCondition, queryOptions, returnAction: true);
+
+            List<DbAction> results = [];
+            foreach (var (sqlCommand, arguments) in commands)
+            {
+                using var dbCommand = dbContext.Database.GetDbConnection().CreateCommand();
+                var dbArguments = arguments.Select(a => PrepareDbCommandArgument(dbCommand, relationalTypeMappingSource, a));
+                var result = await dbContext.Database
+                    .SqlQueryRaw<string>(sqlCommand, dbArguments)
+                    .FirstOrDefaultAsync(cancellationToken)
+                    .ConfigureAwait(false);
+
+                results.Add(result switch
+                {
+                    "INSERT" => DbAction.Insert,
+                    "UPDATE" => DbAction.Update,
+                    _ => DbAction.None,
+                });
+            }
+            return results;
         }
 
         /// <inheritdoc/>

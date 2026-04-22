@@ -34,7 +34,7 @@ namespace FlexLabs.EntityFrameworkCore.Upsert.Runners
             ICollection<(string ColumnName, bool IsNullable)> joinColumns,
             ICollection<(string ColumnName, IKnownValue Value)>? updateExpressions,
             KnownExpression? updateCondition,
-            bool returnResult = false)
+            bool returnResult = false, bool returnAction = false)
         {
             ArgumentNullException.ThrowIfNull(entities);
 
